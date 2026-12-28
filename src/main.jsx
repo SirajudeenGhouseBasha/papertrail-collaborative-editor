@@ -50,6 +50,7 @@ const Icon = ({ name, size = 18 }) => {
     highlight: <><path d="m14.5 4.5 5 5-9.2 9.2H5.3v-5l9.2-9.2Z" /><path d="M4 20h16" /></>,
     copy: <><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
     search: <><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></>,
+    edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" /></>,
   };
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -291,12 +292,15 @@ function App() {
     }
   };
 
-  const updateTitle = async (title) => {
-    if (!document || document.role !== 'owner') return;
+  const updateTitle = async (title, targetId = document?.id) => {
+    if (!targetId) return;
+    const targetDoc = documents.find((d) => d.id === targetId) || document;
+    if (!targetDoc || (targetDoc.role !== 'owner' && document?.role !== 'owner')) return;
     const trimmed = title.trim();
-    if (!trimmed || trimmed === document.title) return;
+    if (!trimmed) return;
+    if (document && targetId === document.id && trimmed === document.title) return;
     try {
-      const updated = await api(`/api/documents/${document.id}`, {
+      const updated = await api(`/api/documents/${targetId}`, {
         method: 'PATCH',
         body: JSON.stringify({ title: trimmed, userId: currentUserId }),
       });
@@ -304,8 +308,17 @@ function App() {
       setDocuments((items) => items.map((item) => (
         item.id === updated.id ? { ...item, title: updated.title, updatedAt: updated.updatedAt, revision: updated.revision } : item
       )));
+      showNotice(`Renamed to “${updated.title}”.`);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const promptRename = (doc) => {
+    if (!doc || doc.role !== 'owner') return;
+    const next = window.prompt('Rename document:', doc.title);
+    if (next && next.trim() && next.trim() !== doc.title) {
+      updateTitle(next, doc.id);
     }
   };
 
@@ -442,6 +455,7 @@ function App() {
         selectedId={selectedId}
         onUserChange={setCurrentUserId}
         onSelect={selectDocument}
+        onRename={promptRename}
         onCreate={createDocument}
         onImport={importFile}
       />
@@ -551,6 +565,7 @@ function Sidebar({
   selectedId,
   onUserChange,
   onSelect,
+  onRename,
   onCreate,
   onImport,
 }) {
@@ -590,19 +605,31 @@ function Sidebar({
           </div>
         ) : (
           documents.map((doc) => (
-            <button
-              className={`doc-row ${selectedId === doc.id ? 'selected' : ''}`}
-              key={doc.id}
-              onClick={() => onSelect(doc.id)}
-            >
-              <span className="doc-icon"><Icon name="file" size={16} /></span>
-              <span className="doc-copy">
-                <span className="doc-name">{doc.title}</span>
-                <span className="doc-sub">
-                  {doc.role === 'owner' ? 'Owned' : `Shared · ${roleLabel(doc.role)}`} · {relativeTime(doc.updatedAt)}
+            <div className={`doc-row-wrap ${selectedId === doc.id ? 'selected' : ''}`} key={doc.id}>
+              <button
+                className={`doc-row ${selectedId === doc.id ? 'selected' : ''}`}
+                onClick={() => onSelect(doc.id)}
+              >
+                <span className="doc-icon"><Icon name="file" size={16} /></span>
+                <span className="doc-copy">
+                  <span className="doc-name">{doc.title}</span>
+                  <span className="doc-sub">
+                    {doc.role === 'owner' ? 'Owned' : `Shared · ${roleLabel(doc.role)}`} · {relativeTime(doc.updatedAt)}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+              {doc.role === 'owner' && (
+                <button
+                  type="button"
+                  className="doc-action-btn"
+                  onClick={() => onRename(doc)}
+                  aria-label={`Rename ${doc.title}`}
+                  title="Rename"
+                >
+                  <Icon name="edit" size={14} />
+                </button>
+              )}
+            </div>
           ))
         )}
       </div>
@@ -675,6 +702,7 @@ function computeStats(html = '') {
 
 function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, onContentChange, onSaveNow, onDuplicate, onDelete }) {
   const editorRef = useRef(null);
+  const titleInputRef = useRef(null);
   const [title, setTitle] = useState(doc.title);
   const [blockStyle, setBlockStyle] = useState('p');
   const [activeMarks, setActiveMarks] = useState({});
@@ -767,7 +795,8 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
         <div className="title-block">
           <div className="title-line">
             <input
-              className="title-input"
+              ref={titleInputRef}
+              className={`title-input ${canRename ? 'editable' : ''}`}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               onBlur={() => onTitleCommit(title)}
@@ -775,12 +804,29 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   event.currentTarget.blur();
+                } else if (event.key === 'Escape') {
+                  setTitle(doc.title);
+                  event.currentTarget.blur();
                 }
               }}
               disabled={!canRename}
               title={canRename ? 'Click to rename' : 'Only the owner can rename this document'}
               aria-label="Document title"
             />
+            {canRename && (
+              <button
+                type="button"
+                className="rename-chip"
+                onClick={() => {
+                  titleInputRef.current?.focus();
+                  titleInputRef.current?.select();
+                }}
+                aria-label="Rename document"
+                title="Rename document"
+              >
+                <Icon name="edit" size={13} /> Rename
+              </button>
+            )}
             <span className={`role-badge ${doc.role === 'owner' ? 'owner' : 'shared'}`}>
               {roleLabel(doc.role)}
             </span>
@@ -798,8 +844,28 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
         </div>
         <div className="heading-actions">
           {editable && (
-            <button type="button" className="ghost-button" onClick={onSaveNow} disabled={saving || !dirty} aria-label="Save now">
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => {
+                if (canRename && title.trim() !== doc.title) onTitleCommit(title);
+                onSaveNow();
+              }}
+              disabled={saving || (!dirty && title.trim() === doc.title)}
+              aria-label="Save now"
+            >
               <Icon name="save" size={15} /> Save
+            </button>
+          )}
+          {editable && (
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => editorRef.current?.focus()}
+              aria-label="Focus editor to edit document"
+              title="Edit document content"
+            >
+              <Icon name="edit" size={15} /> Edit
             </button>
           )}
           <button type="button" className="ghost-button" onClick={onDuplicate} aria-label="Duplicate document" title="Make a copy">
