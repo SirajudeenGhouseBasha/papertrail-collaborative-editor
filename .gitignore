@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+
+# Local tooling / superseded initial scaffold (not part of the Papertrail runtime)
+.azure/
+.vscode/
+.github/agents/
+services/

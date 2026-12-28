@@ -1,0 +1,20 @@
+# Render Free-Tier Blueprint for Papertrail
+# Deploy via: https://dashboard.render.com/blueprints
+# Tradeoff: Render's free web service spins down after inactivity and has an
+# ephemeral filesystem; upgrade to a persistent disk or swap `server/store.js`
+# for PostgreSQL when durable multi-deploy storage is required.
+services:
+  - type: web
+    name: papertrail-editor
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      - key: DATA_FILE
+        value: /app/data/store.json

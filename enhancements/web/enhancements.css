@@ -1,0 +1,125 @@
+.cde-enh-panel {
+  background: var(--preview-panel, #ffffff);
+  border: 1px solid var(--preview-border, #dce3ee);
+  border-radius: 10px;
+  color: var(--preview-ink, #17243b);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.cde-enh-header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cde-enh-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.cde-enh-muted {
+  color: var(--preview-muted, #63718a);
+  font-size: 12px;
+}
+
+.cde-enh-btn {
+  background: var(--preview-panel, #ffffff);
+  border: 1px solid var(--preview-border, #dce3ee);
+  border-radius: 6px;
+  color: var(--preview-ink, #17243b);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+.cde-enh-btn:hover:not(:disabled) {
+  background: var(--preview-bg, #f5f7fb);
+}
+
+.cde-enh-btn:focus-visible {
+  outline: 2px solid var(--preview-accent, #3569d4);
+  outline-offset: 2px;
+}
+
+.cde-enh-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cde-enh-btn-primary {
+  background: var(--preview-accent, #3569d4);
+  border-color: var(--preview-accent, #3569d4);
+  color: #ffffff;
+}
+
+.cde-enh-btn-primary:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.cde-presence-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cde-presence-avatar {
+  align-items: center;
+  border: 2px solid var(--preview-panel, #ffffff);
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  height: 28px;
+  justify-content: center;
+  position: relative;
+  width: 28px;
+}
+
+.cde-presence-dot {
+  border: 2px solid var(--preview-panel, #ffffff);
+  border-radius: 999px;
+  bottom: -2px;
+  height: 9px;
+  position: absolute;
+  right: -2px;
+  width: 9px;
+}
+
+.cde-diff-line {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  margin: 0;
+  padding: 2px 8px;
+  white-space: pre-wrap;
+}
+
+.cde-diff-added {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+.cde-diff-removed {
+  background: #fce8e6;
+  color: #a50e0e;
+}
+
+.cde-diff-unchanged {
+  color: var(--preview-muted, #63718a);
+}
+
+.cde-badge {
+  background: var(--preview-bg, #f5f7fb);
+  border: 1px solid var(--preview-border, #dce3ee);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  text-transform: capitalize;
+}
