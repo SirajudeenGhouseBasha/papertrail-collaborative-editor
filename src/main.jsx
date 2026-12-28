@@ -35,6 +35,21 @@ const Icon = ({ name, size = 18 }) => {
     trash: <><path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M7 6.5l1 13h8l1-13" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
     save: <><path d="M5 4.5h11l3 3V19.5H5v-15Z" /><path d="M8.5 4.5v5h7v-5M8.5 19.5v-5h7v5" /></>,
+    undo: <><path d="M9 7 4 12l5 5" /><path d="M4 12h10a6 6 0 0 1 6 6v1" /></>,
+    redo: <><path d="m15 7 5 5-5 5" /><path d="M20 12H10a6 6 0 0 0-6 6v1" /></>,
+    strike: <><path d="M16 7.5c-.5-1.6-2-2.5-4-2.5-2.2 0-3.8 1.2-3.8 2.9 0 1.4 1 2.2 2.9 2.7" /><path d="M4 12h16" /><path d="M8 16.5c.6 1.7 2.2 2.5 4.2 2.5 2.3 0 4-1.2 4-3 0-1.1-.6-2-1.9-2.5" /></>,
+    alignLeft: <><path d="M4 6h16M4 10h10M4 14h16M4 18h12" /></>,
+    alignCenter: <><path d="M4 6h16M7 10h10M4 14h16M6 18h12" /></>,
+    alignRight: <><path d="M4 6h16M10 10h10M4 14h16M8 18h12" /></>,
+    bulletList: <><circle cx="5" cy="7" r="1.2" fill="currentColor" /><circle cx="5" cy="12" r="1.2" fill="currentColor" /><circle cx="5" cy="17" r="1.2" fill="currentColor" /><path d="M9.5 7H20M9.5 12H20M9.5 17H20" /></>,
+    orderedList: <><path d="M4 6h1.5v4M4 10h3M4 14.5c0-.8.7-1.5 1.5-1.5S7 13.7 7 14.5c0 1.2-3 2-3 3.5h3M9.5 7H20M9.5 12H20M9.5 17H20" /></>,
+    quote: <><path d="M5 6h4v5a3 3 0 0 1-3 3H5M14 6h4v5a3 3 0 0 1-3 3h-1" /></>,
+    hr: <><path d="M4 12h16" /></>,
+    link: <><path d="M10 14a4 4 0 0 1 0-5.7l2.3-2.3a4 4 0 0 1 5.7 5.7l-1.3 1.3" /><path d="M14 10a4 4 0 0 1 0 5.7L11.7 18A4 4 0 0 1 6 12.3L7.3 11" /></>,
+    clear: <><path d="M6 19 18 5M7 5h12l-2.5 5M5 19h7" /></>,
+    highlight: <><path d="m14.5 4.5 5 5-9.2 9.2H5.3v-5l9.2-9.2Z" /><path d="M4 20h16" /></>,
+    copy: <><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
+    search: <><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></>,
   };
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -64,6 +79,7 @@ function App() {
   const [currentUserId, setCurrentUserId] = useState(localStorage.getItem('papertrail-user') || 'jordan');
   const [documents, setDocuments] = useState([]);
   const [filter, setFilter] = useState('all'); // 'all' | 'shared'
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [document, setDocument] = useState(null);
   const [shareOpen, setShareOpen] = useState(false);
@@ -205,6 +221,28 @@ function App() {
       setContentSyncKey((k) => k + 1);
       await loadDocuments(currentUserId, created.id);
       showNotice('Created new document.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const duplicateDocument = async () => {
+    if (!document) return;
+    await flushPendingSave();
+    try {
+      const copy = await api('/api/documents', {
+        method: 'POST',
+        body: JSON.stringify({
+          ownerId: currentUserId,
+          title: `${document.title} (Copy)`,
+          content: document.content,
+        }),
+      });
+      setDocument(copy);
+      setSelectedId(copy.id);
+      setContentSyncKey((k) => k + 1);
+      await loadDocuments(currentUserId, copy.id);
+      showNotice(`Duplicated “${document.title}”.`);
     } catch (err) {
       setError(err.message);
     }
@@ -379,10 +417,14 @@ function App() {
   };
 
   const currentUser = users.find((user) => user.id === currentUserId);
-  const filteredDocuments = useMemo(
-    () => (filter === 'shared' ? documents.filter((doc) => doc.role !== 'owner') : documents),
-    [documents, filter],
-  );
+  const filteredDocuments = useMemo(() => {
+    const base = filter === 'shared' ? documents.filter((doc) => doc.role !== 'owner') : documents;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((doc) => (
+      doc.title.toLowerCase().includes(q) || (doc.preview || '').toLowerCase().includes(q)
+    ));
+  }, [documents, filter, searchQuery]);
 
   return (
     <div className="app-shell">
@@ -395,6 +437,8 @@ function App() {
         sharedCount={documents.filter((doc) => doc.role !== 'owner').length}
         filter={filter}
         setFilter={setFilter}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
         selectedId={selectedId}
         onUserChange={setCurrentUserId}
         onSelect={selectDocument}
@@ -461,6 +505,7 @@ function App() {
             onTitleCommit={updateTitle}
             onContentChange={(html) => scheduleSave(document.id, currentUserId, { content: html })}
             onSaveNow={() => flushPendingSave()}
+            onDuplicate={duplicateDocument}
             onDelete={document.role === 'owner' ? deleteDocument : null}
           />
         ) : (
@@ -501,6 +546,8 @@ function Sidebar({
   sharedCount,
   filter,
   setFilter,
+  searchQuery,
+  setSearchQuery,
   selectedId,
   onUserChange,
   onSelect,
@@ -512,6 +559,16 @@ function Sidebar({
       <div className="brand">
         <span className="brand-mark"><Icon name="file" size={19} /></span>
         <span>Papertrail</span>
+      </div>
+      <div className="search-box">
+        <Icon name="search" size={14} />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search documents…"
+          aria-label="Search documents"
+        />
       </div>
       <div className="workspace-label">Workspace</div>
       <nav className="nav-links" aria-label="Document views">
@@ -591,10 +648,38 @@ function Avatar({ user }) {
   return <span className={`avatar ${user?.color || ''}`} title={user?.displayName}>{user?.initials || '?'}</span>;
 }
 
-function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, onContentChange, onSaveNow, onDelete }) {
+const TEXT_COLORS = [
+  { label: 'Default', value: '#17243b' },
+  { label: 'Blue', value: '#3569d4' },
+  { label: 'Teal', value: '#0f766e' },
+  { label: 'Amber', value: '#b45309' },
+  { label: 'Crimson', value: '#be123c' },
+  { label: 'Purple', value: '#7c3aed' },
+];
+
+const HIGHLIGHT_COLORS = [
+  { label: 'Yellow', value: '#fef08a' },
+  { label: 'Green', value: '#bbf7d0' },
+  { label: 'Blue', value: '#dbeafe' },
+  { label: 'Pink', value: '#fbcfe8' },
+  { label: 'Clear', value: 'transparent' },
+];
+
+function computeStats(html = '') {
+  const text = String(html).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = text ? text.split(' ').length : 0;
+  const chars = text.length;
+  const minutes = words === 0 ? 0 : Math.max(1, Math.ceil(words / 200));
+  return { words, chars, minutes };
+}
+
+function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, onContentChange, onSaveNow, onDuplicate, onDelete }) {
   const editorRef = useRef(null);
   const [title, setTitle] = useState(doc.title);
   const [blockStyle, setBlockStyle] = useState('p');
+  const [activeMarks, setActiveMarks] = useState({});
+  const [openMenu, setOpenMenu] = useState(null); // 'color' | 'highlight' | null
+  const [stats, setStats] = useState(() => computeStats(doc.content));
   const editable = doc.role === 'owner' || doc.role === 'editor';
   const canRename = doc.role === 'owner';
 
@@ -606,12 +691,44 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
   useEffect(() => {
     if (editorRef.current) {
       editorRef.current.innerHTML = doc.content;
+      setStats(computeStats(doc.content));
     }
   }, [doc.id, contentSyncKey]);
 
+  const syncToolbarState = useCallback(() => {
+    const sel = globalThis.document.getSelection();
+    if (!sel || !editorRef.current || !editorRef.current.contains(sel.anchorNode)) return;
+    const query = (cmd) => {
+      try { return globalThis.document.queryCommandState(cmd); } catch { return false; }
+    };
+    setActiveMarks({
+      bold: query('bold'),
+      italic: query('italic'),
+      underline: query('underline'),
+      strike: query('strikeThrough'),
+      ul: query('insertUnorderedList'),
+      ol: query('insertOrderedList'),
+      left: query('justifyLeft'),
+      center: query('justifyCenter'),
+      right: query('justifyRight'),
+    });
+    try {
+      const val = String(globalThis.document.queryCommandValue('formatBlock') || '').replace(/[<>]/g, '').toLowerCase();
+      if (['p', 'h1', 'h2', 'h3', 'blockquote'].includes(val)) setBlockStyle(val);
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    globalThis.document.addEventListener('selectionchange', syncToolbarState);
+    return () => globalThis.document.removeEventListener('selectionchange', syncToolbarState);
+  }, [syncToolbarState]);
+
   const commitContent = () => {
     if (editorRef.current && editable) {
-      onContentChange(editorRef.current.innerHTML);
+      const html = editorRef.current.innerHTML;
+      setStats(computeStats(html));
+      onContentChange(html);
+      syncToolbarState();
     }
   };
 
@@ -620,6 +737,18 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
     editorRef.current?.focus();
     globalThis.document.execCommand(command, false, value);
     commitContent();
+  };
+
+  const insertLink = () => {
+    if (!editable) return;
+    const raw = window.prompt('Enter URL (https://, http://, or mailto:):', 'https://');
+    if (!raw) return;
+    const trimmed = raw.trim();
+    if (!/^(https?:\/\/|mailto:|#)/i.test(trimmed)) {
+      window.alert('Please enter a valid https://, http://, or mailto: link.');
+      return;
+    }
+    format('createLink', trimmed);
   };
 
   const handleKeyDown = (event) => {
@@ -673,8 +802,11 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
               <Icon name="save" size={15} /> Save
             </button>
           )}
+          <button type="button" className="ghost-button" onClick={onDuplicate} aria-label="Duplicate document" title="Make a copy">
+            <Icon name="copy" size={15} />
+          </button>
           {onDelete && (
-            <button type="button" className="ghost-button danger" onClick={onDelete} aria-label="Delete document">
+            <button type="button" className="ghost-button danger" onClick={onDelete} aria-label="Delete document" title="Delete document">
               <Icon name="trash" size={15} />
             </button>
           )}
@@ -682,6 +814,10 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
       </div>
 
       <div className="toolbar" role="toolbar" aria-label="Text formatting">
+        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={() => format('undo')} disabled={!editable} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" size={15} /></button>
+        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={() => format('redo')} disabled={!editable} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" size={15} /></button>
+        <span className="tool-divider" />
+
         <select
           className="tool-select"
           value={blockStyle}
@@ -697,21 +833,95 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
           <option value="h1">Heading 1</option>
           <option value="h2">Heading 2</option>
           <option value="h3">Heading 3</option>
+          <option value="blockquote">Quote</option>
         </select>
         <span className="tool-divider" />
-        <button className="tool-button text-bold" onMouseDown={(e) => e.preventDefault()} onClick={() => format('bold')} disabled={!editable} aria-label="Bold" title="Bold (Ctrl+B)">B</button>
-        <button className="tool-button text-italic" onMouseDown={(e) => e.preventDefault()} onClick={() => format('italic')} disabled={!editable} aria-label="Italic" title="Italic (Ctrl+I)">I</button>
-        <button className="tool-button text-underline" onMouseDown={(e) => e.preventDefault()} onClick={() => format('underline')} disabled={!editable} aria-label="Underline" title="Underline (Ctrl+U)">U</button>
+
+        <button className={`tool-button text-bold ${activeMarks.bold ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('bold')} disabled={!editable} aria-label="Bold" aria-pressed={!!activeMarks.bold} title="Bold (Ctrl+B)">B</button>
+        <button className={`tool-button text-italic ${activeMarks.italic ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('italic')} disabled={!editable} aria-label="Italic" aria-pressed={!!activeMarks.italic} title="Italic (Ctrl+I)">I</button>
+        <button className={`tool-button text-underline ${activeMarks.underline ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('underline')} disabled={!editable} aria-label="Underline" aria-pressed={!!activeMarks.underline} title="Underline (Ctrl+U)">U</button>
+        <button className={`tool-button ${activeMarks.strike ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('strikeThrough')} disabled={!editable} aria-label="Strikethrough" aria-pressed={!!activeMarks.strike} title="Strikethrough"><Icon name="strike" size={15} /></button>
+
+        <div className="tool-popover-wrap">
+          <button
+            className="tool-button text-color-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setOpenMenu((m) => (m === 'color' ? null : 'color'))}
+            disabled={!editable}
+            aria-label="Text color"
+            title="Text color"
+          >
+            <span>A</span>
+          </button>
+          {openMenu === 'color' && (
+            <div className="swatch-popover" role="menu" aria-label="Text colors">
+              {TEXT_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className="swatch"
+                  title={c.label}
+                  aria-label={c.label}
+                  style={{ backgroundColor: c.value }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { format('foreColor', c.value); setOpenMenu(null); }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="tool-popover-wrap">
+          <button
+            className="tool-button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setOpenMenu((m) => (m === 'highlight' ? null : 'highlight'))}
+            disabled={!editable}
+            aria-label="Highlight color"
+            title="Highlight text"
+          >
+            <Icon name="highlight" size={15} />
+          </button>
+          {openMenu === 'highlight' && (
+            <div className="swatch-popover" role="menu" aria-label="Highlight colors">
+              {HIGHLIGHT_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className="swatch"
+                  title={c.label}
+                  aria-label={c.label}
+                  style={{ backgroundColor: c.value === 'transparent' ? '#ffffff' : c.value, borderStyle: c.value === 'transparent' ? 'dashed' : 'solid' }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { format('hiliteColor', c.value); setOpenMenu(null); }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
         <span className="tool-divider" />
-        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertUnorderedList')} disabled={!editable} aria-label="Bulleted list" title="Bulleted list">• —</button>
-        <button className="tool-button numbered" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertOrderedList')} disabled={!editable} aria-label="Numbered list" title="Numbered list">1—</button>
+
+        <button className={`tool-button ${activeMarks.left ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('justifyLeft')} disabled={!editable} aria-label="Align left" title="Align left"><Icon name="alignLeft" size={15} /></button>
+        <button className={`tool-button ${activeMarks.center ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('justifyCenter')} disabled={!editable} aria-label="Align center" title="Align center"><Icon name="alignCenter" size={15} /></button>
+        <button className={`tool-button ${activeMarks.right ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('justifyRight')} disabled={!editable} aria-label="Align right" title="Align right"><Icon name="alignRight" size={15} /></button>
+        <span className="tool-divider" />
+
+        <button className={`tool-button ${activeMarks.ul ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertUnorderedList')} disabled={!editable} aria-label="Bulleted list" aria-pressed={!!activeMarks.ul} title="Bulleted list"><Icon name="bulletList" size={15} /></button>
+        <button className={`tool-button ${activeMarks.ol ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertOrderedList')} disabled={!editable} aria-label="Numbered list" aria-pressed={!!activeMarks.ol} title="Numbered list"><Icon name="orderedList" size={15} /></button>
+        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={() => format('formatBlock', 'blockquote')} disabled={!editable} aria-label="Block quote" title="Quote"><Icon name="quote" size={15} /></button>
+        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertHorizontalRule')} disabled={!editable} aria-label="Insert divider" title="Horizontal divider"><Icon name="hr" size={15} /></button>
+        <span className="tool-divider" />
+
+        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={insertLink} disabled={!editable} aria-label="Insert link" title="Insert link"><Icon name="link" size={15} /></button>
+        <button className="tool-button" onMouseDown={(e) => e.preventDefault()} onClick={() => format('removeFormat')} disabled={!editable} aria-label="Clear formatting" title="Clear formatting"><Icon name="clear" size={15} /></button>
+
         <span className="toolbar-spacer" />
         <span className="connection">
           <span className="connection-dot" /> {editable ? 'Editing enabled' : 'Read-only view'}
         </span>
       </div>
 
-      <div className="canvas-frame">
+      <div className="canvas-frame" onClick={() => openMenu && setOpenMenu(null)}>
         <article
           className={`page ${!editable ? 'read-only' : ''}`}
           ref={editorRef}
@@ -723,7 +933,16 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
           spellCheck
           onInput={commitContent}
           onKeyDown={handleKeyDown}
+          onKeyUp={syncToolbarState}
+          onMouseUp={syncToolbarState}
         />
+        <div className="doc-footer" aria-label="Document statistics">
+          <span>{stats.words} {stats.words === 1 ? 'word' : 'words'}</span>
+          <span className="dot" />
+          <span>{stats.chars} characters</span>
+          <span className="dot" />
+          <span>{stats.minutes === 0 ? 'Empty draft' : `${stats.minutes} min read`}</span>
+        </div>
       </div>
     </section>
   );

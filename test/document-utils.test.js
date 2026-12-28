@@ -91,9 +91,9 @@ test('docx import parses word/document.xml headings, styles, and lists', () => {
 });
 
 test('sanitizer enforces allowlist and blocks active tags/URLs', () => {
-  const dirty = '<p>Safe</p><script>alert(1)</script><svg onload="x()"><path/></svg><img src=x onerror=alert(1)><a href="javascript:alert(1)">bad</a><a href="https://example.com" onclick="bad()">ok</a>';
+  const dirty = '<p style="text-align: center; position: fixed; background: url(javascript:alert(1))">Safe</p><script>alert(1)</script><svg onload="x()"><path/></svg><img src=x onerror=alert(1)><a href="javascript:alert(1)">bad</a><a href="https://example.com" onclick="bad()">ok</a><span style="color: #3569d4; font-size: 999px">blue</span>';
   const clean = sanitizeHtml(dirty);
-  assert.equal(clean, '<p>Safe</p><a>bad</a><a href="https://example.com" rel="noopener noreferrer">ok</a>');
+  assert.equal(clean, '<p style="text-align: center">Safe</p><a>bad</a><a href="https://example.com" rel="noopener noreferrer">ok</a><span style="color: #3569d4">blue</span>');
   assert.throws(() => parseImport('notes.pdf', 'not supported'), /Unsupported file type/);
   assert.equal(markdownToHtml('## Heading'), '<h2>Heading</h2>');
 });

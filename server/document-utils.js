@@ -3,11 +3,46 @@ import zlib from 'node:zlib';
 const ALLOWED_TAGS = new Set([
   'p', 'br', 'hr',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'mark',
+  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'strike', 'mark', 'font',
   'ul', 'ol', 'li',
   'blockquote', 'pre', 'code',
   'div', 'span', 'a',
 ]);
+
+const SAFE_ALIGN = new Set(['left', 'center', 'right', 'justify']);
+const SAFE_HEX_COLOR = /^#[0-9a-f]{3,6}$/i;
+const SAFE_RGB_COLOR = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i;
+
+function sanitizeColor(raw = '') {
+  const val = String(raw).trim();
+  if (SAFE_HEX_COLOR.test(val)) return val.toLowerCase();
+  const rgb = val.match(SAFE_RGB_COLOR);
+  if (rgb) {
+    const [r, g, b] = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    if (r <= 255 && g <= 255 && b <= 255) return `rgb(${r}, ${g}, ${b})`;
+  }
+  return null;
+}
+
+function sanitizeSafeStyle(attrs = '') {
+  const styleMatch = String(attrs).match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+  if (!styleMatch) return '';
+  const rawStyle = styleMatch[1] ?? styleMatch[2] ?? '';
+  const safeParts = [];
+  for (const decl of rawStyle.split(';')) {
+    const colon = decl.indexOf(':');
+    if (colon === -1) continue;
+    const prop = decl.slice(0, colon).trim().toLowerCase();
+    const val = decl.slice(colon + 1).trim();
+    if (prop === 'text-align' && SAFE_ALIGN.has(val.toLowerCase())) {
+      safeParts.push(`text-align: ${val.toLowerCase()}`);
+    } else if (prop === 'color' || prop === 'background-color') {
+      const color = sanitizeColor(val);
+      if (color) safeParts.push(`${prop}: ${color}`);
+    }
+  }
+  return safeParts.length > 0 ? ` style="${safeParts.join('; ')}"` : '';
+}
 
 const VOID_TAGS = new Set(['br', 'hr']);
 
@@ -66,7 +101,7 @@ export function sanitizeHtml(input = '') {
   return text.replace(/<\s*(\/?)\s*([a-zA-Z0-9-]+)([^>]*)>/g, (_match, slash, rawTag, attrs) => {
     const tag = String(rawTag).toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) return '';
-    if (slash) return VOID_TAGS.has(tag) ? '' : `</${tag}>`;
+    if (slash) return VOID_TAGS.has(tag) ? '' : tag === 'font' ? '</span>' : `</${tag}>`;
     if (VOID_TAGS.has(tag)) return `<${tag}>`;
 
     if (tag === 'a' && attrs) {
@@ -77,7 +112,14 @@ export function sanitizeHtml(input = '') {
       }
       return '<a>';
     }
-    return `<${tag}>`;
+    if (tag === 'font' && attrs) {
+      const colorMatch = String(attrs).match(/\bcolor\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+      const color = colorMatch ? sanitizeColor(colorMatch[1] ?? colorMatch[2] ?? colorMatch[3] ?? '') : null;
+      return color ? `<span style="color: ${color}">` : '<span>';
+    }
+    if (slash === '' && rawTag.toLowerCase() === 'font') return '<span>';
+    const styleAttr = attrs ? sanitizeSafeStyle(attrs) : '';
+    return `<${tag}${styleAttr}>`;
   });
 }
 
