@@ -239,6 +239,24 @@ export function createApp({ dataFile = DEFAULT_DATA_FILE, serveStatic = true } =
       const filename = String(req.body?.filename || '');
       const encoding = req.body?.encoding === 'base64' ? 'base64' : 'utf8';
       const content = parseImport(filename, req.body?.content, encoding);
+      const targetId = req.body?.targetDocumentId;
+
+      if (targetId) {
+        const targetDoc = findDoc(store, String(targetId));
+        if (!targetDoc || !roleFor(targetDoc, user.id)) return fail(res, 404, 'Document not found.');
+        if (!canEdit(roleFor(targetDoc, user.id))) {
+          return fail(res, 403, 'You have view-only access to this document.');
+        }
+        const existing = targetDoc.content === '<p><br></p>' ? '' : targetDoc.content;
+        targetDoc.content = sanitizeHtml(existing ? `${existing}<hr>${content}` : content);
+        targetDoc.revision += 1;
+        targetDoc.updatedAt = new Date().toISOString();
+        targetDoc.updatedBy = user.id;
+        recordVersion(targetDoc, user.id, `Inserted ${filename.slice(0, 40)}`, { force: true });
+        writeStore(store, dataFile);
+        return res.json(hydrateDocument(store, targetDoc, user.id));
+      }
+
       const title = filename.replace(/\.(txt|md|markdown|docx)$/i, '').replace(/[-_]+/g, ' ').trim() || 'Imported document';
       const document = createDocument(store, {
         ownerId: user.id,

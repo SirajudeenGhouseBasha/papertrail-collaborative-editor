@@ -162,6 +162,24 @@ test('API lifecycle: create, rename, edit, share, permissions, versions, export,
     assert.match(String(mdRes.headers['content-type'] || ''), /text\/markdown/);
     assert.match(mdRes.text, /# Draft One/);
 
+    // Import into existing draft appends content and enforces edit permissions
+    const viewerImport = await dispatch(app, 'POST', '/api/import', {
+      body: { userId: 'sam', filename: 'notes.txt', content: 'Blocked', targetDocumentId: docId },
+    });
+    assert.equal(viewerImport.status, 403);
+
+    const badExt = await dispatch(app, 'POST', '/api/import', {
+      body: { userId: 'jordan', filename: 'slides.pdf', content: 'nope' },
+    });
+    assert.equal(badExt.status, 415);
+
+    const inserted = await dispatch(app, 'POST', '/api/import', {
+      body: { userId: 'avery', filename: 'appendix.md', content: '## Appendix\n- Extra note', targetDocumentId: docId },
+    });
+    assert.equal(inserted.status, 200);
+    assert.match(inserted.body.content, /<h2>Appendix<\/h2>/);
+    assert.match(inserted.body.content, /Initial text/);
+
     // Revoke access
     const revoked = await dispatch(app, 'DELETE', `/api/documents/${docId}/share/sam?userId=jordan`);
     assert.equal(revoked.status, 200);

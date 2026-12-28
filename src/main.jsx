@@ -268,7 +268,7 @@ function App() {
     }
   };
 
-  const importFile = async (event) => {
+  const importFile = async (event, targetDocumentId = null) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
@@ -278,15 +278,17 @@ function App() {
       const payload = isDocx
         ? { userId: currentUserId, filename: file.name, content: await fileToBase64(file), encoding: 'base64' }
         : { userId: currentUserId, filename: file.name, content: await file.text(), encoding: 'utf8' };
+      if (targetDocumentId) payload.targetDocumentId = targetDocumentId;
       const imported = await api('/api/import', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       setDocument(imported);
       setSelectedId(imported.id);
+      setDirty(false);
       setContentSyncKey((k) => k + 1);
       await loadDocuments(currentUserId, imported.id);
-      showNotice(`Imported “${imported.title}”.`);
+      showNotice(targetDocumentId ? `Inserted “${file.name}” into draft.` : `Imported “${imported.title}”.`);
     } catch (err) {
       setError(err.message);
     }
@@ -519,6 +521,7 @@ function App() {
             onTitleCommit={updateTitle}
             onContentChange={(html) => scheduleSave(document.id, currentUserId, { content: html })}
             onSaveNow={() => flushPendingSave()}
+            onImportIntoDraft={(e) => importFile(e, document.id)}
             onDuplicate={duplicateDocument}
             onDelete={document.role === 'owner' ? deleteDocument : null}
           />
@@ -653,9 +656,10 @@ function Sidebar({
 
       <div className="sidebar-bottom">
         <label className="import-button">
-          <Icon name="upload" size={16} /> Import .txt, .md, .docx
-          <input type="file" accept=".txt,.md,.markdown,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={onImport} />
+          <Icon name="upload" size={16} /> Import new (.txt, .md, .docx)
+          <input type="file" accept=".txt,.md,.markdown,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => onImport(e, null)} />
         </label>
+        <p className="upload-hint">Max 5 MB · .txt, .md, .markdown, .docx</p>
         <div className="profile">
           <Avatar user={currentUser} />
           <div className="profile-copy">
@@ -700,7 +704,7 @@ function computeStats(html = '') {
   return { words, chars, minutes };
 }
 
-function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, onContentChange, onSaveNow, onDuplicate, onDelete }) {
+function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, onContentChange, onSaveNow, onImportIntoDraft, onDuplicate, onDelete }) {
   const editorRef = useRef(null);
   const titleInputRef = useRef(null);
   const [title, setTitle] = useState(doc.title);
@@ -867,6 +871,19 @@ function Editor({ document: doc, contentSyncKey, saving, dirty, onTitleCommit, o
             >
               <Icon name="edit" size={15} /> Edit
             </button>
+          )}
+          {editable && (
+            <label
+              className="ghost-button file-label"
+              title="Insert .txt, .md, .markdown, or .docx content into this draft (max 5 MB)"
+            >
+              <Icon name="upload" size={15} /> Insert file
+              <input
+                type="file"
+                accept=".txt,.md,.markdown,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={onImportIntoDraft}
+              />
+            </label>
           )}
           <button type="button" className="ghost-button" onClick={onDuplicate} aria-label="Duplicate document" title="Make a copy">
             <Icon name="copy" size={15} />

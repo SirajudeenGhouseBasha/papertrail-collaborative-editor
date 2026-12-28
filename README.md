@@ -15,7 +15,7 @@ Open http://localhost:5173. The API runs on http://localhost:3001 and stores dat
 
 ## Supported file formats
 
-- **Import**: `.txt`, `.md`, `.markdown`, and `.docx` (up to 5 MB).
+- **Import**: `.txt`, `.md`, `.markdown`, and `.docx` (up to 5 MB) — either as a **new editable document** (sidebar **Import new**) or **appended into an existing draft** (editor **Insert file**).
   - Plain text (`.txt`) is HTML-escaped safely into paragraphs.
   - Markdown (`.md`, `.markdown`) converts headings, inline formatting (`**bold**`, `*italic*`, `` `code` ``), blockquotes, code blocks, and grouped bulleted/numbered lists into editable HTML.
   - Word (`.docx`) parses `word/document.xml` directly using Node's built-in `zlib` (no external Office dependency), preserving headings, bold/italic/underline runs, and lists.
